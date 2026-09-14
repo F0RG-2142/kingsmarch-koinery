@@ -38,6 +38,39 @@ func TestColdStartGuard(t *testing.T) {
 	}
 }
 
+// TestGoldEconomics verifies the per-unit exchange gold model: gold is charged
+// per unit received, so buying one unit costs its per-unit fee and selling it
+// back for SellTarget Exalted Orbs costs the exalted fee SellTarget times.
+func TestGoldEconomics(t *testing.T) {
+	r := recommendation{
+		Name:       "divine",
+		BuyTarget:  300,
+		SellTarget: 400,
+	}
+	known, goldPerUnit, profitPer1k := goldEconomics(r)
+	if !known {
+		t.Fatal("divine should have known gold economics")
+	}
+	// 800 (buy 1 divine) + 120 gold/unit * 400 exalted received = 48,800.
+	wantGold := 800 + 120*400.0
+	if goldPerUnit != wantGold {
+		t.Fatalf("gold per unit = %v, want %v", goldPerUnit, wantGold)
+	}
+	wantPer1k := (400.0 - 300.0) / wantGold * 1000
+	if math.Abs(profitPer1k-wantPer1k) > 1e-9 {
+		t.Fatalf("profit/1k = %v, want %v", profitPer1k, wantPer1k)
+	}
+}
+
+// TestGoldEconomicsUnknown verifies a currency with no gold cost is reported
+// as unknown rather than silently treated as free.
+func TestGoldEconomicsUnknown(t *testing.T) {
+	r := recommendation{Name: "not-a-real-currency", BuyTarget: 1, SellTarget: 2}
+	if known, _, _ := goldEconomics(r); known {
+		t.Fatal("currency without a gold cost should be reported as unknown")
+	}
+}
+
 func TestAnalyze(t *testing.T) {
 	db := openTestDB(t)
 	seed(t, db)
@@ -297,7 +330,7 @@ func TestSendMultipart(t *testing.T) {
 	recs := []recommendation{
 		{Name: "divine", Display: "Divine Orb", Current: 423.15, BuyTarget: 376.47, SellTarget: 422.94, BulkSell: 422.94},
 	}
-	if err := sendAnalysisDiscord([]string{srv.URL}, recs, time.Now()); err != nil {
+	if err := sendAnalysisDiscord([]string{srv.URL}, recs, time.Now(), "forbiddenrites"); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(received), "payload_json") {

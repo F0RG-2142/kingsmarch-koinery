@@ -6,12 +6,18 @@ import (
 	"fmt"
 	"math"
 	"time"
+
+	"kingsmarch-koinery/gold"
 )
 
 const (
 	longWindow  = 24 * time.Hour
 	shortWindow = 3 * time.Hour
 	minHistory  = 48 * time.Hour
+
+	// baseCurrency is the currency every price is quoted in, and therefore the
+	// item received on the sell leg (and paid on the buy leg) of a flip.
+	baseCurrency = "exalted"
 
 	// halfLifeWindow is how far back the OU mean-reversion fit looks. Mean
 	// reversion speed is a strindow, which only prices the current trade.
@@ -39,6 +45,12 @@ type recommendation struct {
 	BulkSell   float64
 	Quantity   int64
 	HalfLife   time.Duration
+
+	// Gold economics for a round trip of one unit of this currency. GoldKnown
+	// is false when either leg's per-unit gold cost is missing from the table.
+	GoldKnown   bool
+	GoldPerUnit float64 // total exchange gold to buy then sell one unit
+	ProfitPer1k float64 // Exalted profit per 1000 gold spent (buy->sell)
 }
 
 // analyze computes buy/sell targets
@@ -149,9 +161,37 @@ ORDER BY name`, longH, shortH, bulkOrderSize, sigmaOverMuMax)
 			continue
 		}
 		r.HalfLife = hl
+		r.GoldKnown, r.GoldPerUnit, r.ProfitPer1k = goldEconomics(r)
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// goldEconomics estimates the exchange gold a full flip costs and the Exalted
+// profit that buys, for one unit of the recommended currency.
+//
+// The Currency Exchange charges gold per unit of the item you receive. Buying
+// one unit costs CostPerUnit(currency). Selling it back receives SellTarget
+// Exalted Orbs, which costs CostPerUnit(exalted) per unit received. The net
+// profit is the spread in Exalted Orbs.
+//
+// This is an estimate from poe2db's per-item fees, not an official formula, so
+// GoldKnown is false whenever either leg's cost is unknown.
+func goldEconomics(r recommendation) (known bool, goldPerUnit, profitPer1k float64) {
+	itemCost, ok := gold.CostPerUnit(r.Name)
+	if !ok {
+		return false, 0, 0
+	}
+	baseCost, ok := gold.CostPerUnit(baseCurrency)
+	if !ok {
+		return false, 0, 0
+	}
+	goldPerUnit = itemCost + baseCost*r.SellTarget
+	if goldPerUnit <= 0 {
+		return false, 0, 0
+	}
+	profit := r.SellTarget - r.BuyTarget
+	return true, goldPerUnit, profit / goldPerUnit * 1000
 }
 
 // loadSeries returns, per currency, the ordered hourly price series over the

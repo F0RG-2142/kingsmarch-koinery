@@ -18,7 +18,7 @@ var goFont []byte
 
 // Layout constants. Width is fixed; height grows with the number of currencies.
 const (
-	imgWidth = 1280
+	imgWidth = 1440
 	padding  = 24
 
 	// Font sizes (in points).
@@ -43,6 +43,7 @@ var (
 	buyColor    = color.RGBA{R: 0x4a, G: 0xc8, B: 0x6e, A: 0xff}
 	sellColor   = color.RGBA{R: 0xe6, G: 0x6a, B: 0x6a, A: 0xff}
 	bulkColor   = color.RGBA{R: 0xf1, G: 0xc4, B: 0x0f, A: 0xff}
+	goldColor   = color.RGBA{R: 0x6a, G: 0xd4, B: 0xe6, A: 0xff}
 	altRowColor = color.RGBA{R: 0x25, G: 0x25, B: 0x35, A: 0xff}
 	textColor   = color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
 	ruleColor   = color.RGBA{R: 0x40, G: 0x40, B: 0x55, A: 0xff}
@@ -58,6 +59,11 @@ type Recommendation struct {
 	SellTarget float64
 	BulkSell   float64
 	HalfLife   time.Duration
+
+	// ProfitPer1k is Exalted profit per 1000 exchange gold, and GoldKnown is
+	// false when the gold cost table has no entry for this currency.
+	ProfitPer1k float64
+	GoldKnown   bool
 }
 
 // Table renders a currency analysis table to an image. The image height grows
@@ -119,7 +125,8 @@ func Table(recs []Recommendation, league string, title string) image.Image {
 		{"Sell", "post here"},
 		{"Bulk", "stack of 500+"},
 		{"Reversion", "expected hold time"},
-		{"Spread", "buy→sell %"},
+		{"Spread", "buy\u2192sell %"},
+		{"Gold/K", "profit per 1k gold"},
 	}
 	hintFace, _ := loadFace(13)
 	// Currency (col 0) is left-aligned; all numeric columns are right-aligned
@@ -185,6 +192,9 @@ func Table(recs []Recommendation, league string, title string) image.Image {
 		// Spread
 		dc.SetColor(textColor)
 		drawTextRight(dc, fmtSpread(spreadOf(r)), cols[6].RightX, y+rowSize+6)
+		// Gold/K (profit per 1000 exchange gold)
+		dc.SetColor(goldColor)
+		drawTextRight(dc, fmtGoldK(r), cols[7].RightX, y+rowSize+6)
 
 		y += rowH
 	}
@@ -204,16 +214,17 @@ type column struct {
 	RightX int
 }
 
-func columnPositions() [7]column {
+func columnPositions() [8]column {
 	// Layout (left-to-right):
 	//
-	//   [Name L]  |  [Current R] [Buy R] [Sell R] [Bulk R] [Reversion R] [Spread R]  |  right margin
+	//   [Name L]  |  [Current R] [Buy R] [Sell R] [Bulk R] [Reversion R] [Spread R] [Gold/K R]  |  right margin
 	//
-	// The right margin must be wide enough that the "Spread" column has air
+	// The right margin must be wide enough that the last column has air
 	// around it after Discord scales the image down for inline previews.
 	w := imgWidth - padding
 	rightMargin := 100
 	gap := 24 // gap between the name column and the data columns
+	goldkW := 140
 	spreadW := 130
 	revW := 160 // wider so hint "how long to expect to hold" fits comfortably
 	bulkW := 130
@@ -221,7 +232,8 @@ func columnPositions() [7]column {
 	buyW := 130
 	curW := 130
 
-	spreadL := w - rightMargin - spreadW
+	goldkL := w - rightMargin - goldkW
+	spreadL := goldkL - spreadW
 	revL := spreadL - revW
 	bulkL := revL - bulkW
 	sellL := bulkL - sellW
@@ -229,14 +241,15 @@ func columnPositions() [7]column {
 	curL := buyL - curW
 	nameL := padding + 12
 
-	return [7]column{
-		{nameL, curL - gap},                  // Currency (left-aligned)
-		{curL, curL + curW},                  // Current
-		{buyL, buyL + buyW},                  // Buy
-		{sellL, sellL + sellW},               // Sell
-		{bulkL, bulkL + bulkW},               // Bulk
-		{revL, revL + revW},                  // Reversion (half-life)
-		{spreadL, spreadL + spreadW},         // Spread
+	return [8]column{
+		{nameL, curL - gap},          // Currency (left-aligned)
+		{curL, curL + curW},          // Current
+		{buyL, buyL + buyW},          // Buy
+		{sellL, sellL + sellW},       // Sell
+		{bulkL, bulkL + bulkW},       // Bulk
+		{revL, revL + revW},          // Reversion (half-life)
+		{spreadL, spreadL + spreadW}, // Spread
+		{goldkL, goldkL + goldkW},    // Gold/K (profit per 1000 gold)
 	}
 }
 
@@ -255,6 +268,15 @@ func fmtFloat(v float64) string {
 
 func fmtSpread(v float64) string {
 	return fmt.Sprintf("%.1f%%", v)
+}
+
+// fmtGoldK renders profit per 1000 exchange gold. It is shown as "-" when the
+// currency has no known gold cost, so an unknown fee is never read as zero.
+func fmtGoldK(r Recommendation) string {
+	if !r.GoldKnown {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f", r.ProfitPer1k)
 }
 
 // fmtHalfLife renders an OU half-life as a compact duration ("9h", "1d 4h").

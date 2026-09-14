@@ -1,7 +1,7 @@
 # PoE2 Stat-Arb & Volatility Trading
 *Statistical Arbitrage and Volatility Trading in Path of Exile 2*
 
-<br>The project is live and hosted, if you want access, you can probably pop me an email.<br>
+<br>The project is live and hosted, if you want access, you can probably pop me an email. The deployed service also serves a small landing page (embedded in the same binary, see `web/index.html`) on its Fly HTTP port.
 
 Here is a screenshot of what the analysis message looks like that gets sent every 4 hours:
 
@@ -138,7 +138,7 @@ A non-technical user can read the image top-to-bottom like this:
 | What you see | What it means | Trade implication |
 |---|---|---|
 | **Spread ≥ 10%** and **Reversion ≤ 4h** | Quick scalp | Post both brackets, expect to fill both within a session. |
-| **Spread ≥ 10%** and **Reversion 4h–24h** | Patient trade | You're committing overnight. Spread should comfortably cover a round-trip fee (gold fees are TODO). |
+| **Spread ≥ 10%** and **Reversion 4h–24h** | Patient trade | You're committing overnight. Check the Gold/K column so the spread clears the round-trip gold cost. |
 | **Spread ≥ 10%** and **Reversion > 24h** | Deep mean-reversion bet | Question whether the league is still alive in a week before committing. |
 | **Spread < 5%** | Fees will eat it. | Walk away. |
 | **Reversion `-`** | Currency didn't mean-revert. | It was filtered out at the door. |
@@ -184,16 +184,20 @@ Because `PriceLogs` is **per-day** and currently only a week deep, most currenci
 
 ---
 
-### Disclaimer / TODO: Gold fees
-*This model does not yet incorporate in-game Gold fees (YET).* Fees are a **known, deferred TODO** — the backtest reports **gross** returns, and the buy/sell targets don't subtract a round-trip fee. Before trading anything for real, net the fee against the band edge.
+## Gold costs
 
-Known per-item listing fees:
+The Currency Exchange charges Gold **per unit of the item you receive**, and the amount depends on the item. Those per-unit costs are captured in `gold/gold_costs.json` from each currency's poe2db page (the "Currency Exchange" field), for example Divine Orb 800, Chaos Orb 160, Exalted Orb 120, Mirror of Kalandra 25,000. The full table covers every currency the service tracks.
 
-Chaos Orb: 160 Gold (Item ID: chaos)
+`-analyze` and the alert now compute, for one unit of each currency:
 
-Exalted Orb: 120 Gold (Item ID: exalted)
+```
+gold_per_unit = cost(item) + cost(exalted) * sell_target
+profit_per_1k = (sell_target - buy_target) / gold_per_unit * 1000
+```
 
-Divine Orb: 800 (Item ID: divine)
+The first leg is buying one unit of the currency. The second is selling it back for `sell_target` Exalted Orbs, which costs the Exalted fee that many times. The result is shown as the **Gold/K** column: Exalted profit per 1000 Gold spent. A currency whose cost is missing shows `-` rather than a fake zero.
+
+This is an estimate built from poe2db's per-item fees. GGG has not published the exchange formula, and in-game fees can vary with trade volume, so treat Gold/K as a ranking aid rather than an exact quote.
 
 ---
 
@@ -213,7 +217,7 @@ A currency is only included in the alert if it has enough data to produce a mean
 
 ## Discord Output
 
-The analysis is rendered as a styled PNG image (color-coded columns, full table, no character limit) and attached to the webhook via `multipart/form-data`. The image shows one row per currency, sorted by spread, with columns: **Currency, Current, Buy, Sell, Bulk, Reversion (half-life), Spread.** Each column has a small gray hint line under its label (e.g. *Reversion → "expected hold time"*; *Spread → "buy→sell %"*) so a non-technical user can scan it without reading this README. The full cheat sheet for reading the image is above in *How to read the alert*.
+The analysis is rendered as a styled PNG image (color-coded columns, full table, no character limit) and attached to the webhook via `multipart/form-data`. The image shows one row per currency, sorted by spread, with columns: **Currency, Current, Buy, Sell, Bulk, Reversion (half-life), Spread, Gold/K.** Each column has a small gray hint line under its label (e.g. *Reversion → "expected hold time"*; *Gold/K → "profit per 1k gold"*) so a non-technical user can scan it without reading this README. The full cheat sheet for reading the image is above in *How to read the alert*.
 
 ---
 
@@ -247,8 +251,9 @@ go run .
 | `-send-test` | Post a sample PNG to verify your webhook works |
 
 **Config (`.env`):**
-- `LEAGUE` — league slug (default `runes`)
+- `LEAGUE` — league slug (default `forbiddenrites`, the current PoE2 league)
 - `DUCKDB_PATH` — persistent DB file (default `./data/prices.duckdb`)
+- `PORT` — port for the embedded landing page (default `8080`; Fly routes to it)
 - `DISCORD_WEBHOOK_URL` — webhook for alerts (required for `-send`/`-send-test`/scheduled alerts). Accepts **comma-separated** URLs to fan the same PNG out to multiple channels (e.g. `https://discord.com/.../A,https://discord.com/.../B`); each is posted independently.
 
 **Cold start:** analysis needs ~48h of accumulated hourly snapshots before it produces real buy/sell targets. Until then `-analyze`/`-send` report `not enough history yet (<48h)`. Use `-send-test` to verify Discord connectivity immediately.

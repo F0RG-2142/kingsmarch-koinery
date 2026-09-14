@@ -51,13 +51,13 @@ type discordPayload struct {
 
 // analyzeAndSend runs the analysis once, generates a PNG, and posts it to
 // every configured Discord webhook.
-func analyzeAndSend(db *sql.DB, webhookURLs []string) {
+func analyzeAndSend(db *sql.DB, webhookURLs []string, league string) {
 	recs, err := analyze(db, time.Now())
 	if err != nil {
 		log.Printf("analysis: %v", err)
 		return
 	}
-	if err := sendAnalysisDiscord(webhookURLs, recs, time.Now()); err != nil {
+	if err := sendAnalysisDiscord(webhookURLs, recs, time.Now(), league); err != nil {
 		log.Printf("send discord: %v", err)
 		return
 	}
@@ -67,22 +67,23 @@ func analyzeAndSend(db *sql.DB, webhookURLs []string) {
 // sendAnalysisDiscord renders the table to a PNG once, then POSTs it as a
 // multipart attachment to every webhook URL. Each URL is attempted
 // independently: a failure on one does not stop the others.
-func sendAnalysisDiscord(webhookURLs []string, recs []recommendation, now time.Time) error {
+func sendAnalysisDiscord(webhookURLs []string, recs []recommendation, now time.Time, league string) error {
 	// Convert to render.Recommendation.
 	rRecs := make([]render.Recommendation, len(recs))
 	for i, r := range recs {
 		rRecs[i] = render.Recommendation{
-			Name:       r.Name,
-			Display:    r.Display,
-			Current:    r.Current,
-			BuyTarget:  r.BuyTarget,
-			SellTarget: r.SellTarget,
-			BulkSell:   r.BulkSell,
-			HalfLife:   r.HalfLife,
+			Name:        r.Name,
+			Display:     r.Display,
+			Current:     r.Current,
+			BuyTarget:   r.BuyTarget,
+			SellTarget:  r.SellTarget,
+			BulkSell:    r.BulkSell,
+			HalfLife:    r.HalfLife,
+			ProfitPer1k: r.ProfitPer1k,
+			GoldKnown:   r.GoldKnown,
 		}
 	}
 
-	league := "runes"
 	img := render.Table(rRecs, league, "PoE2 Currency Analysis")
 
 	// Save to a temp file.

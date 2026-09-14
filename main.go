@@ -16,6 +16,10 @@ import (
 	"github.com/joho/godotenv"
 )
 
+// defaultLeague is the poe2scout league slug used when LEAGUE is unset.
+// "forbiddenrites" (Forbidden Rites) is the current PoE2 league.
+const defaultLeague = "forbiddenrites"
+
 func main() {
 	// Load .env if present (missing file is fine).
 	_ = godotenv.Load()
@@ -30,9 +34,13 @@ func main() {
 
 	client := http.DefaultClient
 
+	// Start the public landing page immediately so the platform's health
+	// checks see a listener before the slower DB/API startup.
+	go serveHTTP()
+
 	league := os.Getenv("LEAGUE")
 	if league == "" {
-		league = "runes"
+		league = defaultLeague
 	}
 
 	// Persistent DuckDB file so hourly snapshots survive restarts.
@@ -76,13 +84,17 @@ func main() {
 			log.Printf("analysis: %v", err)
 			return
 		}
-		fmt.Printf("%s\t%s\t%s\t%s\t%s\n", "name", "current", "buy", "sell", "spread%")
+		fmt.Printf("%s\t%s\t%s\t%s\t%s\t%s\n", "name", "current", "buy", "sell", "spread%", "gold/K")
 		for _, r := range recs {
 			spread := 0.0
 			if r.BuyTarget > 0 {
 				spread = (r.SellTarget - r.BuyTarget) / r.BuyTarget * 100
 			}
-			fmt.Printf("%s\t%.4f\t%.4f\t%.4f\t%.2f\n", r.Name, r.Current, r.BuyTarget, r.SellTarget, spread)
+			goldK := "-"
+			if r.GoldKnown {
+				goldK = fmt.Sprintf("%.4f", r.ProfitPer1k)
+			}
+			fmt.Printf("%s\t%.4f\t%.4f\t%.4f\t%.2f\t%s\n", r.Name, r.Current, r.BuyTarget, r.SellTarget, spread, goldK)
 		}
 		return
 	}
@@ -99,7 +111,7 @@ func main() {
 		if len(webhookURLs) == 0 {
 			log.Fatal("DISCORD_WEBHOOK_URL is required for -send")
 		}
-		analyzeAndSend(db, webhookURLs)
+		analyzeAndSend(db, webhookURLs, league)
 		return
 	}
 
@@ -113,7 +125,7 @@ func main() {
 			{Name: "chaos", Display: "Chaos Orb", Current: 44.50, BuyTarget: 40.00, SellTarget: 48.00, BulkSell: 48.00},
 			{Name: "mirror", Display: "Mirror of Kalandra", Current: 1767897.60, BuyTarget: 1600000.00, SellTarget: 1800000.00, BulkSell: 1800000.00},
 		}
-		if err := sendAnalysisDiscord(webhookURLs, sample, time.Now()); err != nil {
+		if err := sendAnalysisDiscord(webhookURLs, sample, time.Now(), league); err != nil {
 			log.Fatal(err)
 		}
 		log.Println("sent sample PNG to discord")
@@ -121,7 +133,7 @@ func main() {
 	}
 
 	go storeHourly(db, client, league)
-	analyzeEvery(db, webhookURLs)
+	analyzeEvery(db, webhookURLs, league)
 }
 
 // splitWebhookURLs parses a comma-separated DISCORD_WEBHOOK_URL value into
@@ -139,7 +151,7 @@ func splitWebhookURLs(raw string) []string {
 
 // analyzeEvery runs the analysis and sends to Discord on a 4-hour cycle.
 // If no webhook URL is set there is nothing to send, so it just blocks.
-func analyzeEvery(db *sql.DB, webhookURLs []string) {
+func analyzeEvery(db *sql.DB, webhookURLs []string, league string) {
 	if len(webhookURLs) == 0 {
 		log.Println("no DISCORD_WEBHOOK_URL set; scheduled analysis disabled")
 		select {}
@@ -147,7 +159,7 @@ func analyzeEvery(db *sql.DB, webhookURLs []string) {
 	ticker := time.NewTicker(analyzeInterval)
 	defer ticker.Stop()
 	for {
-		analyzeAndSend(db, webhookURLs)
+		analyzeAndSend(db, webhookURLs, league)
 		<-ticker.C
 	}
 }
