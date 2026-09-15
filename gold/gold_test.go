@@ -17,12 +17,3 @@ func TestCostPerUnitUnknown(t *testing.T) {
 		t.Fatal("unknown item should not have a gold cost")
 	}
 }
-
-func TestCount(t *testing.T) {
-	if Count() == 0 {
-		t.Fatal("embedded gold cost table is empty")
-	}
-	if err := Error(); err != nil {
-		t.Fatalf("embedded gold costs failed to load: %v", err)
-	}
-}

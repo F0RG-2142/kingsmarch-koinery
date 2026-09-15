@@ -9,15 +9,9 @@ import (
 	"time"
 )
 
-// webFiles holds the embedded static landing page and its assets so the
-// frontend ships inside the single Go binary (no external files at runtime).
-//
 //go:embed web/index.html web/analysis-preview.webp
 var webFiles embed.FS
 
-// serveHTTP exposes the landing page on PORT (default 8080 for Fly). It is
-// started as a goroutine alongside the analysis daemon. If PORT is unset and
-// the environment looks local, it still listens so `go run .` shows the page.
 func serveHTTP() {
 	mux := http.NewServeMux()
 
@@ -55,7 +49,6 @@ func serveHTTP() {
 	}
 }
 
-// port returns PORT from the environment, defaulting to 8080.
 func port() string {
 	if p := os.Getenv("PORT"); p != "" {
 		return p

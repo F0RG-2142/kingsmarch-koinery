@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"kingsmarch-koinery/apiCalls"
+	"kingsmarch-koinery/model"
 	"kingsmarch-koinery/render"
 )
 
@@ -38,35 +39,22 @@ func TestColdStartGuard(t *testing.T) {
 	}
 }
 
-// TestGoldEconomics verifies the per-unit exchange gold model: gold is charged
-// per unit received, so buying one unit costs its per-unit fee and selling it
-// back for SellTarget Exalted Orbs costs the exalted fee SellTarget times.
 func TestGoldEconomics(t *testing.T) {
-	r := recommendation{
-		Name:       "divine",
-		BuyTarget:  300,
-		SellTarget: 400,
-	}
-	known, goldPerUnit, profitPer1k := goldEconomics(r)
+	r := recommendation{Name: "divine", BuyTarget: 300, SellTarget: 400}
+	known, profitPer1k := goldEconomics(r)
 	if !known {
 		t.Fatal("divine should have known gold economics")
 	}
-	// 800 (buy 1 divine) + 120 gold/unit * 400 exalted received = 48,800.
-	wantGold := 800 + 120*400.0
-	if goldPerUnit != wantGold {
-		t.Fatalf("gold per unit = %v, want %v", goldPerUnit, wantGold)
-	}
-	wantPer1k := (400.0 - 300.0) / wantGold * 1000
+	// 800 gold to receive one divine, plus 120 per exalted received (400 of them).
+	wantPer1k := (400.0 - 300.0) / (800 + 120*400.0) * 1000
 	if math.Abs(profitPer1k-wantPer1k) > 1e-9 {
 		t.Fatalf("profit/1k = %v, want %v", profitPer1k, wantPer1k)
 	}
 }
 
-// TestGoldEconomicsUnknown verifies a currency with no gold cost is reported
-// as unknown rather than silently treated as free.
 func TestGoldEconomicsUnknown(t *testing.T) {
 	r := recommendation{Name: "not-a-real-currency", BuyTarget: 1, SellTarget: 2}
-	if known, _, _ := goldEconomics(r); known {
+	if known, _ := goldEconomics(r); known {
 		t.Fatal("currency without a gold cost should be reported as unknown")
 	}
 }
@@ -82,7 +70,6 @@ func TestAnalyze(t *testing.T) {
 	if len(recs) != 2 {
 		t.Fatalf("want 2 recommendations, got %d", len(recs))
 	}
-	// Preview what the analysis produces (Discord formatting comes later).
 	fmt.Printf("\n--- analysis preview ---\n")
 	fmt.Printf("%-16s %10s %10s %10s\n", "name", "current", "buy", "sell")
 	for _, r := range recs {
@@ -99,8 +86,6 @@ func TestAnalyze(t *testing.T) {
 	}
 }
 
-// TestHalfLife verifies the OU mean-reversion filter: an oscillating series is
-// flagged as reverting (ok=true) while a trending series is rejected.
 func TestHalfLife(t *testing.T) {
 	var reverting []float64
 	for i := 0; i < 100; i++ {
@@ -120,18 +105,15 @@ func TestHalfLife(t *testing.T) {
 	}
 }
 
-// TestBacktestSim verifies the band strategy simulation and grid search produce
-// trades on an oscillating (mean-reverting) price series.
 func TestBacktestSim(t *testing.T) {
-	// Sine oscillation with occasional large excursions so the bands are hit.
 	prices := make([]float64, 0, 300)
 	for i := 0; i < 300; i++ {
 		p := 100 + math.Sin(float64(i)/6.0)*20
 		switch i % 25 {
 		case 0:
-			p = 40 // deep dip
+			p = 40
 		case 12:
-			p = 170 // big spike
+			p = 170
 		}
 		prices = append(prices, p)
 	}
@@ -150,10 +132,8 @@ func TestBacktestSim(t *testing.T) {
 	}
 }
 
-// seed writes 72h of synthetic snapshots for two currencies, with a short-term
-// price surge in the final 3h so the VMS skew is exercised. Each price is an
-// AR(1) mean-reverting process (strong reversion, φ=0.8) so the OU half-life
-// filter lets it through.
+// seed writes 72h of AR(1) snapshots (φ=0.8, strongly reverting so the OU
+// filter passes) with a surge in the final 3h so the VMS skew is exercised.
 func seed(t *testing.T, db *sql.DB) {
 	t.Helper()
 	now := time.Now().Truncate(time.Hour)
@@ -175,7 +155,7 @@ func seed(t *testing.T, db *sql.DB) {
 			price = c.price + phi*(price-c.price) + rng.NormFloat64()*0.01*c.price
 			p := price
 			if i >= 69 {
-				p *= 1.05 // short-term surge → mu_short > mu
+				p *= 1.05
 			}
 			if _, err := db.Exec(
 				`INSERT INTO price_snapshots (name, price, quantity, ts, text) VALUES (?, ?, ?, ?, ?)`,
@@ -219,11 +199,8 @@ func TestStoreSnapshot(t *testing.T) {
 	}
 }
 
-// TestRenderTable renders a sample table to PNG and writes it to a temp file
-// so a human can open it for visual inspection. Also verifies the image
-// height grows with the number of rows.
 func TestRenderTable(t *testing.T) {
-	recs := []render.Recommendation{
+	recs := []model.Recommendation{
 		{Name: "divine", Display: "Divine Orb", Current: 423.15, BuyTarget: 376.47, SellTarget: 422.94, BulkSell: 422.94},
 		{Name: "exalted", Display: "Exalted Orb", Current: 142.80, BuyTarget: 119.21, SellTarget: 143.03, BulkSell: 143.03},
 		{Name: "chaos", Display: "Chaos Orb", Current: 44.50, BuyTarget: 40.00, SellTarget: 48.00, BulkSell: 51.00},
@@ -238,8 +215,7 @@ func TestRenderTable(t *testing.T) {
 		t.Fatalf("image has zero height: %v", b4)
 	}
 
-	// Render with more rows and confirm it gets taller.
-	recsBig := make([]render.Recommendation, 0, 10)
+	recsBig := make([]model.Recommendation, 0, 10)
 	for i := 0; i < 10; i++ {
 		recsBig = append(recsBig, recs[i%len(recs)])
 	}
@@ -264,7 +240,6 @@ func TestRenderTable(t *testing.T) {
 	fmt.Printf("\n--- rendered PNG: %s (%dx%d, 10-row would be %dx%d) ---\n",
 		out.Name(), b4.Dx(), b4.Dy(), b10.Dx(), b10.Dy())
 
-	// Round-trip decode to confirm it's a valid PNG.
 	f, err := os.Open(out.Name())
 	if err != nil {
 		t.Fatal(err)
@@ -279,21 +254,18 @@ func TestRenderTable(t *testing.T) {
 	}
 }
 
-// TestAnalyzeFiltersNoise verifies that a currency with only one snapshot
-// (and no volume) is filtered out by the safeguards.
 func TestAnalyzeFiltersNoise(t *testing.T) {
 	db := openTestDB(t)
 	now := time.Now().Truncate(time.Hour)
-	// Need at least 48h of history to pass the cold-start guard.
+	// Past the 48h cold-start guard.
 	oldTs := now.Add(-72 * time.Hour)
-	// Single snapshot, tiny volume — should be filtered out.
 	if _, err := db.Exec(
 		`INSERT INTO price_snapshots (name, price, quantity, ts, text) VALUES (?, ?, ?, ?, ?)`,
 		"artificers", 3.22, 1, oldTs, "Artificer's Orb",
 	); err != nil {
 		t.Fatal(err)
 	}
-	// Five snapshots at constant price — still filtered: total_volume=5 < 50.
+	// Constant price at total_volume=5, below the 50 threshold.
 	base := now.Add(-30 * time.Hour)
 	for i := 0; i < 5; i++ {
 		if _, err := db.Exec(
@@ -312,8 +284,6 @@ func TestAnalyzeFiltersNoise(t *testing.T) {
 	}
 }
 
-// TestSendMultipart assembles a multipart POST and verifies the structure
-// (a file part and a payload_json field with a valid embed).
 func TestSendMultipart(t *testing.T) {
 	var received []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -321,7 +291,6 @@ func TestSendMultipart(t *testing.T) {
 		if !strings.HasPrefix(ct, "multipart/form-data") {
 			t.Errorf("want multipart, got %q", ct)
 		}
-		// Read the entire body so we can inspect the trailing payload_json.
 		received, _ = io.ReadAll(r.Body)
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -340,4 +309,3 @@ func TestSendMultipart(t *testing.T) {
 		t.Errorf("body missing attachment reference")
 	}
 }
-

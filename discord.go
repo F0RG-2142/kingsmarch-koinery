@@ -18,24 +18,14 @@ import (
 	"kingsmarch-koinery/render"
 )
 
-const (
-	maxPairs        = 10
-	analyzeInterval = 4 * time.Hour
-)
-
-type discordField struct {
-	Name   string `json:"name"`
-	Value  string `json:"value"`
-	Inline bool   `json:"inline"`
-}
+const analyzeInterval = 4 * time.Hour
 
 type discordEmbed struct {
-	Title       string         `json:"title"`
-	Description string         `json:"description,omitempty"`
-	Color       int            `json:"color"`
-	Timestamp   string         `json:"timestamp"`
-	Fields      []discordField `json:"fields"`
-	Image       *discordImage  `json:"image,omitempty"`
+	Title       string        `json:"title"`
+	Description string        `json:"description,omitempty"`
+	Color       int           `json:"color"`
+	Timestamp   string        `json:"timestamp"`
+	Image       *discordImage `json:"image,omitempty"`
 }
 
 type discordImage struct {
@@ -43,14 +33,10 @@ type discordImage struct {
 }
 
 type discordPayload struct {
-	Content   string         `json:"content,omitempty"`
-	Embeds    []discordEmbed `json:"embeds"`
-	Username  string         `json:"username,omitempty"`
-	AvatarURL string         `json:"avatar_url,omitempty"`
+	Embeds   []discordEmbed `json:"embeds"`
+	Username string         `json:"username,omitempty"`
 }
 
-// analyzeAndSend runs the analysis once, generates a PNG, and posts it to
-// every configured Discord webhook.
 func analyzeAndSend(db *sql.DB, webhookURLs []string, league string) {
 	recs, err := analyze(db, time.Now())
 	if err != nil {
@@ -64,29 +50,9 @@ func analyzeAndSend(db *sql.DB, webhookURLs []string, league string) {
 	log.Printf("sent analysis to discord (%d pairs)", len(recs))
 }
 
-// sendAnalysisDiscord renders the table to a PNG once, then POSTs it as a
-// multipart attachment to every webhook URL. Each URL is attempted
-// independently: a failure on one does not stop the others.
 func sendAnalysisDiscord(webhookURLs []string, recs []recommendation, now time.Time, league string) error {
-	// Convert to render.Recommendation.
-	rRecs := make([]render.Recommendation, len(recs))
-	for i, r := range recs {
-		rRecs[i] = render.Recommendation{
-			Name:        r.Name,
-			Display:     r.Display,
-			Current:     r.Current,
-			BuyTarget:   r.BuyTarget,
-			SellTarget:  r.SellTarget,
-			BulkSell:    r.BulkSell,
-			HalfLife:    r.HalfLife,
-			ProfitPer1k: r.ProfitPer1k,
-			GoldKnown:   r.GoldKnown,
-		}
-	}
+	img := render.Table(recs, league, "PoE2 Currency Analysis")
 
-	img := render.Table(rRecs, league, "PoE2 Currency Analysis")
-
-	// Save to a temp file.
 	tmp, err := os.CreateTemp("", "poe2-analysis-*.png")
 	if err != nil {
 		return err
@@ -97,19 +63,16 @@ func sendAnalysisDiscord(webhookURLs []string, recs []recommendation, now time.T
 	}
 	tmp.Close()
 
-	// POST the same PNG to every webhook; collect per-URL errors so a
-	// single bad URL is reported without blocking the others.
 	var errs []error
 	for _, url := range webhookURLs {
-		if err := sendMultipart(url, tmp.Name(), recs, now); err != nil {
+		if err := sendMultipart(url, tmp.Name(), now); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", url, err))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// sendMultipart POSTs the PNG file along with a small embed summary.
-func sendMultipart(webhookURL, imagePath string, recs []recommendation, now time.Time) error {
+func sendMultipart(webhookURL, imagePath string, now time.Time) error {
 	body := &bytes.Buffer{}
 	mw := multipart.NewWriter(body)
 

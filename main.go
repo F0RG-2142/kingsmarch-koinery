@@ -16,12 +16,9 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// defaultLeague is the poe2scout league slug used when LEAGUE is unset.
-// "forbiddenrites" (Forbidden Rites) is the current PoE2 league.
 const defaultLeague = "forbiddenrites"
 
 func main() {
-	// Load .env if present (missing file is fine).
 	_ = godotenv.Load()
 
 	printMode := flag.Bool("print", false, "print all stored snapshots and exit")
@@ -34,8 +31,7 @@ func main() {
 
 	client := http.DefaultClient
 
-	// Start the public landing page immediately so the platform's health
-	// checks see a listener before the slower DB/API startup.
+	// Listen before the DB and API work so the platform's health check passes.
 	go serveHTTP()
 
 	league := os.Getenv("LEAGUE")
@@ -43,7 +39,6 @@ func main() {
 		league = defaultLeague
 	}
 
-	// Persistent DuckDB file so hourly snapshots survive restarts.
 	dbPath := os.Getenv("DUCKDB_PATH")
 	if dbPath == "" {
 		dbPath = "./data/prices.duckdb"
@@ -104,7 +99,6 @@ func main() {
 		return
 	}
 
-	// Store hourly forever, analyze every 4h.
 	webhookURLs := splitWebhookURLs(os.Getenv("DISCORD_WEBHOOK_URL"))
 
 	if *sendMode {
@@ -136,8 +130,6 @@ func main() {
 	analyzeEvery(db, webhookURLs, league)
 }
 
-// splitWebhookURLs parses a comma-separated DISCORD_WEBHOOK_URL value into
-// individual URLs, trimming whitespace and dropping empty entries.
 func splitWebhookURLs(raw string) []string {
 	parts := strings.Split(raw, ",")
 	urls := make([]string, 0, len(parts))
@@ -149,8 +141,8 @@ func splitWebhookURLs(raw string) []string {
 	return urls
 }
 
-// analyzeEvery runs the analysis and sends to Discord on a 4-hour cycle.
-// If no webhook URL is set there is nothing to send, so it just blocks.
+// With no webhook there is nothing to send; block so the hourly store goroutine
+// keeps the process alive.
 func analyzeEvery(db *sql.DB, webhookURLs []string, league string) {
 	if len(webhookURLs) == 0 {
 		log.Println("no DISCORD_WEBHOOK_URL set; scheduled analysis disabled")
@@ -164,7 +156,6 @@ func analyzeEvery(db *sql.DB, webhookURLs []string, league string) {
 	}
 }
 
-// dumpSnapshots prints every stored snapshot
 func dumpSnapshots(db *sql.DB) {
 	rows, err := db.Query(`SELECT name, price, quantity, ts FROM price_snapshots ORDER BY ts, name`)
 	if err != nil {
@@ -189,7 +180,6 @@ func dumpSnapshots(db *sql.DB) {
 	}
 }
 
-// storeHourly stores a snapshot immediately, then once every hour.
 func storeHourly(db *sql.DB, client *http.Client, league string) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
@@ -201,7 +191,6 @@ func storeHourly(db *sql.DB, client *http.Client, league string) {
 	}
 }
 
-// storeSnapshot fetches all currencies and inserts them as an hourly snapshot.
 func storeSnapshot(db *sql.DB, client *http.Client, league string) error {
 	data, err := apiCalls.CallApi(client, league, 1)
 	if err != nil {
@@ -220,8 +209,6 @@ func storeSnapshot(db *sql.DB, client *http.Client, league string) error {
 	return nil
 }
 
-// ensureSchema creates the price_snapshots table if it doesn't exist, then
-// migrates older tables to have the display-name (text) column.
 func ensureSchema(db *sql.DB) error {
 	if _, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS price_snapshots (
@@ -235,7 +222,7 @@ func ensureSchema(db *sql.DB) error {
 	`); err != nil {
 		return err
 	}
-	// Migration for DBs created before the text column existed.
+	// CREATE already includes text, so this only upgrades DBs created before it.
 	if _, err := db.Exec(`ALTER TABLE price_snapshots ADD COLUMN IF NOT EXISTS text VARCHAR`); err != nil {
 		return err
 	}

@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 
 	"kingsmarch-koinery/apiCalls"
 )
 
-// Backtest config. PriceLogs is per-day, so the rolling window is in days.
+// PriceLogs is per-day, so the rolling window is in days.
 const (
 	backtestWindow    = 3
 	backtestMinPoints = 6
@@ -19,7 +20,6 @@ var (
 	backtestJs = []float64{1.0, 1.5, 2.0}
 )
 
-// btResult is the outcome of one (k, j) configuration for one currency.
 type btResult struct {
 	Name        string
 	K, J        float64
@@ -30,7 +30,6 @@ type btResult struct {
 	MaxDD       float64
 }
 
-// runBacktest fetches current PriceLogs and reports the best (buy, sell)
 func runBacktest(client *http.Client, league string) {
 	data, err := apiCalls.CallApi(client, league, 1)
 	if err != nil {
@@ -47,7 +46,7 @@ func runBacktest(client *http.Client, league string) {
 		for _, pl := range it.PriceLogs {
 			prices = append(prices, pl.Price)
 		}
-		reverse(prices)
+		slices.Reverse(prices)
 
 		if len(prices) < backtestMinPoints {
 			continue
@@ -70,8 +69,6 @@ func runBacktest(client *http.Client, league string) {
 	fmt.Println("PriceLogs is per-day and grows over time; rerun -backtest as history accumulates to tighten the multipliers.")
 }
 
-// bestParams grid-searches (k, j) and returns the configuration with the
-// best risk-adjusted score, or a zero result when no (k, j) produced trades.
 func bestParams(prices []float64, window int) btResult {
 	var best btResult
 	for _, k := range backtestKs {
@@ -86,7 +83,6 @@ func bestParams(prices []float64, window int) btResult {
 	return best
 }
 
-// bandSim runs the asymmetric mean-reversion strategy over a price series
 func bandSim(prices []float64, window int, k, j float64) (rets []float64, maxDD float64) {
 	n := len(prices)
 	equity, peak := 1.0, 1.0
@@ -109,7 +105,6 @@ func bandSim(prices []float64, window int, k, j float64) (rets []float64, maxDD 
 					break
 				}
 			}
-			// Exit at the first bar that crosses the sell band, or at series end.
 			exit := prices[n-1]
 			if j2 < n {
 				exit = prices[j2]
@@ -153,7 +148,8 @@ func summarize(k, j float64, rets []float64, maxDD float64) btResult {
 	return res
 }
 
-// score ranks a result: reward per-trade edge, win rate, and number of trades.
+// score weights per-trade edge by win rate and trade count, so a config that
+// barely trades cannot outrank one with a real sample behind it.
 func score(r btResult) float64 {
 	if r.Trades == 0 {
 		return 0
@@ -177,10 +173,4 @@ func meanStd(v []float64) (mean, sd float64) {
 	}
 	sd = math.Sqrt(ss / float64(len(v)))
 	return mean, sd
-}
-
-func reverse(v []float64) {
-	for i, j := 0, len(v)-1; i < j; i, j = i+1, j-1 {
-		v[i], v[j] = v[j], v[i]
-	}
 }
