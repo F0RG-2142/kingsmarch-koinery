@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>kingsmarch-koinery - Path of Exile 2 trading signals</title>
+<meta name="description" content="A Path of Exile 2 currency service that tracks prices hourly and posts buy and sell targets to Discord four times a day." />
+<style>
+  :root {
+    --bg: #13131a;
+    --surface: #1b1b25;
+    --fg: #f2f2f6;
+    --muted: #9a9aab;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --accent: #f1c40f;
+    --live: #4ac86e;
+    --radius: 8px;
+    --font-sans: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+
+  nav {
+    border-bottom: 1px solid var(--border);
+  }
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+    gap: 24px;
+  }
+  .brand {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    letter-spacing: 0.01em;
+    color: var(--fg);
+    text-decoration: none;
+  }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; }
+  .nav-links a {
+    color: var(--muted);
+    text-decoration: none;
+    letter-spacing: 0.01em;
+    transition: color 0.15s ease;
+  }
+  .nav-links a:hover { color: var(--fg); }
+
+  header.hero { padding: 88px 0 72px; }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+    margin: 0 0 26px;
+  }
+  .status i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+    box-shadow: 0 0 8px var(--live);
+    flex: none;
+  }
+  h1 {
+    font-size: clamp(34px, 5.4vw, 54px);
+    line-height: 1.08;
+    letter-spacing: -0.022em;
+    font-weight: 600;
+    margin: 0 0 22px;
+    max-width: 20ch;
+  }
+  .lede {
+    color: var(--muted);
+    font-size: 18px;
+    line-height: 1.55;
+    max-width: 46ch;
+    margin: 0 0 32px;
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+  .btn {
+    display: inline-block;
+    padding: 11px 20px;
+    border-radius: var(--radius);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-decoration: none;
+    border: 1px solid var(--border-strong);
+    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #1a1500;
+  }
+  .btn-primary:hover { background: #ffd63b; }
+  .btn-secondary { color: var(--fg); }
+  .btn-secondary:hover { border-color: rgba(255, 255, 255, 0.32); }
+
+  section { padding: 64px 0; border-top: 1px solid var(--border); }
+  h2 {
+    font-size: clamp(23px, 3vw, 30px);
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+  .section-lede {
+    color: var(--muted);
+    max-width: 52ch;
+    margin: 0 0 34px;
+    font-size: 16.5px;
+  }
+
+  figure { margin: 0; }
+  figure img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  figcaption {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+    margin-top: 14px;
+    max-width: 62ch;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 34px 48px;
+  }
+  .grid h3 {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    margin: 0 0 7px;
+  }
+  .grid p {
+    color: var(--muted);
+    font-size: 15.5px;
+    line-height: 1.55;
+    margin: 0;
+  }
+
+  .access-email {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 15px;
+    color: var(--muted);
+    margin-top: 18px;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 28px 0 44px;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.7;
+  }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
+  footer a { text-decoration: none; color: var(--fg); }
+  footer a:hover { text-decoration: underline; }
+
+  .reveal {
+    opacity: 1;
+  }
+  html.js .reveal {
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+  html.js .reveal.is-visible { opacity: 1; transform: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    html.js .reveal { opacity: 1; transform: none; transition: none; }
+    .btn { transition: none; }
+  }
+
+  @media (max-width: 720px) {
+    body { font-size: 16px; }
+    header.hero { padding: 56px 0 48px; }
+    section { padding: 48px 0; }
+    .nav-links { display: none; }
+    .grid { grid-template-columns: 1fr; gap: 26px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">kingsmarch-koinery</a>
+    <div class="nav-links">
+      <a href="#output">Output</a>
+      <a href="#how">How it works</a>
+      <a href="#access">Access</a>
+      <a href="https://github.com/F0RG-2142/kingsmarch-koinery" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<main id="top">
+
+  <header class="hero">
+    <div class="wrap">
+      <p class="status"><i></i> Live on the Forbidden Rites league</p>
+      <h1>Trading signals for Path of Exile 2.</h1>
+      <p class="lede">It watches every currency and posts buy and sell targets, fitted from price history, four times a day.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="mailto:vanaardtlj03@gmail.com?subject=kingsmarch-koinery%20access">Request access</a>
+        <a class="btn btn-secondary" href="https://github.com/F0RG-2142/kingsmarch-koinery" target="_blank" rel="noopener">View source</a>
+      </div>
+    </div>
+  </header>
+
+  <section id="output" class="reveal">
+    <div class="wrap">
+      <h2>What lands in Discord.</h2>
+      <p class="section-lede">One row per currency, sorted by spread. Every number is fitted from the league's price data, not set by hand.</p>
+      <figure>
+        <img src="/analysis-preview.webp" width="1440" height="855"
+             alt="A currency analysis table with columns for current price, buy target, sell target, bulk premium, expected hold time, spread and profit per thousand gold" />
+        <figcaption>Current price, buy and sell targets, bulk premium, expected hold time, spread, and profit per 1000 exchange gold. Prices are in Exalted Orbs.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="how" class="reveal">
+    <div class="wrap">
+      <h2>How the numbers are built.</h2>
+      <p class="section-lede">Four checks stand between the raw market and the alert.</p>
+      <div class="grid">
+        <div>
+          <h3>Volume-weighted bands</h3>
+          <p>Targets come from prices weighted by how much actually trades, so a thin, low-volume order cannot pull the levels around.</p>
+        </div>
+        <div>
+          <h3>Momentum skew</h3>
+          <p>When the short-term price runs away from the trend, the whole bracket moves with it, so you do not buy straight into a drop.</p>
+        </div>
+        <div>
+          <h3>Reversion filter</h3>
+          <p>A currency only gets a signal if its price reliably snaps back to its average. Currencies that just trend are dropped.</p>
+        </div>
+        <div>
+          <h3>Its own history</h3>
+          <p>The public API only reports daily prices, so the service records hourly snapshots of its own. The longer it runs, the tighter the targets.</p>
+        </div>
+        <div>
+          <h3>Gold efficiency</h3>
+          <p>The exchange charges gold per unit you receive. Each signal includes profit per 1000 gold, so you can rank the best return on the gold you actually spend.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="access" class="reveal">
+    <div class="wrap">
+      <h2>Want the alerts?</h2>
+      <p class="section-lede">Email me and I will add you to a webhook. Tell me what you trade and I will point you at the right channel.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="mailto:vanaardtlj03@gmail.com?subject=kingsmarch-koinery%20access">Request access</a>
+      </div>
+      <span class="access-email">vanaardtlj03@gmail.com</span>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Built by <a href="https://github.com/F0RG-2142" target="_blank" rel="noopener">F0RG-2142</a></span>
+    <span>Prices in Exalted Orbs. Signals only, you place the trades.</span>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    document.documentElement.classList.add("js");
+    var items = document.querySelectorAll(".reveal");
+    if (!("IntersectionObserver" in window) ||
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (var i = 0; i < items.length; i++) items[i].classList.add("is-visible");
+      return;
+    }
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { rootMargin: "0px 0px -10% 0px", threshold: 0.1 });
+    items.forEach(function (item) { observer.observe(item); });
+  })();
+</script>
+
+</body>
+</html>

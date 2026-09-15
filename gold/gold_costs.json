@@ -1,0 +1,33 @@
+{
+  "source": "https://poe2db.tw/us/<Item> (Currency Exchange field on each currency page)",
+  "captured": "2026-09-14",
+  "note": "Gold cost per single unit of the item, as charged by the Currency Exchange. Verified against poe2db item pages.",
+  "costs": {
+    "mirror": 25000,
+    "hinekoras-lock": 6000,
+    "cryptic-key": 2500,
+    "perfect-chaos-orb": 1500,
+    "divine": 800,
+    "fracturing-orb": 1000,
+    "perfect-exalted-orb": 1000,
+    "annul": 1000,
+    "perfect-jewellers-orb": 1000,
+    "perfect-regal-orb": 1000,
+    "chance": 1000,
+    "gcp": 1000,
+    "bauble": 750,
+    "greater-jewellers-orb": 600,
+    "greater-chaos-orb": 500,
+    "etcher": 500,
+    "perfect-orb-of-transmutation": 450,
+    "greater-exalted-orb": 360,
+    "greater-regal-orb": 360,
+    "scrap": 250,
+    "perfect-orb-of-augmentation": 180,
+    "chaos": 160,
+    "vaal": 160,
+    "exalted": 120,
+    "greater-orb-of-augmentation": 60,
+    "transmutation-shard": 4
+  }
+}

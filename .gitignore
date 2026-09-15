@@ -1,0 +1,18 @@
+# Ignore everything that starts with a dot, then re-allow the files we ship.
+# This keeps .env and editor folders out while letting .gitignore itself be
+# tracked (otherwise a fresh clone has no ignore rules at all).
+.*
+!.gitignore
+!.dockerignore
+!.env.example
+
+# Compiled binaries (large, architecture-specific; rebuild with `go build`).
+/kingsmarch-koinery
+/kingsmarch-koinery.exe
+*.exe
+*.iml
+
+# Local database and secrets.
+data/
+*.duckdb
+.env

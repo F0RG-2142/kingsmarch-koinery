@@ -1,0 +1,18 @@
+.git
+.gitignore
+.idea
+.zcode
+.vscode
+
+# Local build artifacts (large, architecture-specific)
+kingsmarch-koinery
+kingsmarch-koinery.exe
+
+# Local database and secrets. Never ship these.
+data/
+.env
+*.duckdb
+
+# Screenshots/docs not needed at runtime
+*.png
+README.md

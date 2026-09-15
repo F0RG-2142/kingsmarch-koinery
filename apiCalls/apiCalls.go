@@ -7,19 +7,14 @@ import (
 	"net/http"
 )
 
-// BaseURL is the poe2scout API root. Exported so tests can point it at a mock server.
 var BaseURL = "https://api.poe2scout.com/poe2/Leagues"
 
-// priceLog is one entry in a currency's daily price history (PriceLogs).
 type priceLog struct {
 	Price    float64 `json:"Price"`
-	Time     string  `json:"Time"`
 	Quantity int64   `json:"Quantity"`
 }
 
 type currencyItems struct {
-	UniqueItemId    int        `json:"UniqueItemId"`
-	ItemId          int        `json:"ItemId"`
 	Name            string     `json:"ApiId"`
 	Text            string     `json:"Text"`
 	CurrentPrice    float64    `json:"CurrentPrice"`
@@ -28,12 +23,9 @@ type currencyItems struct {
 }
 
 type currencyData struct {
-	Total int             `json:"Total"`
-	Pages float32         `json:"Pages"`
 	Items []currencyItems `json:"Items"`
 }
 
-// CallApi fetches a single page of results with custom headers (e.g. User-Agent)
 func CallApi(client *http.Client, leagueName string, pageNumber int) (currencyData, error) {
 	reqUrl := fmt.Sprintf("%s/%s/Currencies/ByCategory?category=currency&pageNumber=%d&pageSize=100", BaseURL, leagueName, pageNumber)
 
