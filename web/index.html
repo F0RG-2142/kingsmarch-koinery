@@ -4,192 +4,503 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>kingsmarch-koinery - Path of Exile 2 trading signals</title>
-<meta name="description" content="A Path of Exile 2 currency service that tracks prices hourly and posts buy and sell targets to Discord four times a day." />
+<meta name="description" content="A Path of Exile 2 currency service that tracks prices hourly and posts buy and sell targets to Discord every 4 hours." />
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%2313100c'/%3E%3Cg transform='translate(16 16) rotate(45)'%3E%3Crect x='-7.5' y='-7.5' width='15' height='15' fill='none' stroke='%23bcb641' stroke-width='2'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23fff4b4'/%3E%3C/svg%3E" />
+
+<meta property="og:type" content="website" />
+<meta property="og:title" content="kingsmarch-koinery - Path of Exile 2 trading signals" />
+<meta property="og:description" content="Tracks every currency hourly and posts buy and sell targets to Discord every 4 hours." />
+<meta property="og:image" content="https://kingsmarch-koinery.fly.dev/analysis-preview.webp" />
+<meta name="twitter:card" content="summary_large_image" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" />
+
 <style>
+  /* ---------------------------------------------------------------
+     Palette. Gold structures, blood red calls to action, warm near-black
+     canvas. The live indicator is the one cool accent, and it matches the
+     green the renderer already uses for buy targets.
+     --------------------------------------------------------------- */
   :root {
-    --bg: #13131a;
-    --surface: #1b1b25;
-    --fg: #f2f2f6;
-    --muted: #9a9aab;
-    --border: rgba(255, 255, 255, 0.09);
-    --border-strong: rgba(255, 255, 255, 0.16);
-    --accent: #f1c40f;
-    --live: #4ac86e;
-    --radius: 8px;
-    --font-sans: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --canvas: #13100c;
+    --panel: #1a1713;
+    --panel-2: #211d18;
+    --slot: #262119;
+    --slot-hi: #2e2820;
+
+    --gold: #ac9563;
+    --gold-lit: #bcb641;
+    --gold-glow: #fff4b4;
+    --gold-pale: #fff9d7;
+
+    --blood-deep: #6b1410;
+    --blood: #9e2119;
+    --blood-lit: #c0392b;
+
+    --fg: #e8e2d6;
+    --fg-strong: #fff9d7;
+    --muted: #a09a90;
+    --faint: #8a8378;
+
+    --line: rgba(172, 149, 99, 0.18);
+    --line-strong: rgba(172, 149, 99, 0.34);
+    --line-lit: rgba(255, 244, 180, 0.10);
+
+    --live: #7cc47a;
+
+    --r-sm: 3px;
+    --notch: 10px;
+    /* Inset a notched edge by 1px and the diagonal moves sqrt(2)px, so the
+       inner clip needs this much less to keep the trim an even 1px wide. */
+    --notch-in: calc(var(--notch) - 0.586px);
+
+    --t-fast: 0.14s ease-out;
+
+    --font-display: "Cinzel", "OptimusPrinceps", "Trajan Pro", Georgia, "Times New Roman", serif;
+    --font-ui: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+
+    --wrap: 1200px;
+    --gutter: 48px;
+
+    --gilt-bright: linear-gradient(180deg, #bcb641 0%, #fff4b4 58%, #fff9d7 100%);
+    --trim: linear-gradient(180deg, rgba(255, 244, 180, 0.34), rgba(172, 149, 99, 0.16) 40%, rgba(129, 95, 45, 0.30));
+
+    --notch-path: polygon(
+      var(--notch) 0, calc(100% - var(--notch)) 0,
+      100% var(--notch), 100% calc(100% - var(--notch)),
+      calc(100% - var(--notch)) 100%, var(--notch) 100%,
+      0 calc(100% - var(--notch)), 0 var(--notch)
+    );
   }
 
-  * { box-sizing: border-box; }
+  *, *::before, *::after { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
     margin: 0;
-    background: var(--bg);
+    background: var(--canvas);
     color: var(--fg);
-    font-family: var(--font-sans);
+    font-family: var(--font-ui);
     font-size: 17px;
-    line-height: 1.6;
+    line-height: 1.62;
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
   a { color: inherit; }
+  img { max-width: 100%; }
 
-  .wrap { max-width: 960px; margin: 0 auto; padding: 0 24px; }
+  .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
 
-  nav {
-    border-bottom: 1px solid var(--border);
+  :focus-visible {
+    outline: 2px solid var(--gold-glow);
+    outline-offset: 3px;
   }
-  .nav-inner {
+
+  /* --- Ornament 1: gilt display text ---------------------------------
+     PoE2 fills its titles with a gold gradient through background-clip.
+     The shadow has to be a filter, not text-shadow: a text-shadow paints
+     behind transparent glyphs and shows straight through them. */
+  .gilt {
+    background-image: var(--gilt-bright);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.75));
+  }
+  @supports not (-webkit-background-clip: text) {
+    .gilt { color: var(--gold-lit); background-image: none; -webkit-text-fill-color: currentColor; filter: none; }
+  }
+
+  /* --- Ornament 2: diamond lozenge rule ------------------------------ */
+  .rule { display: flex; align-items: center; gap: 12px; }
+  .rule::before, .rule::after {
+    content: ""; flex: 1; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--line-strong), transparent);
+  }
+  .rule > i {
+    width: 5px; height: 5px; flex: none;
+    transform: rotate(45deg);
+    background: linear-gradient(135deg, var(--gold-lit), var(--gold-glow));
+  }
+
+  /* --- Ornament 3: notched panel with gold trim ----------------------
+     clip-path severs a normal border at the corner, so the trim is a
+     separate layer showing through a 1px padding gap. */
+  .panel {
+    position: relative;
+    background: var(--trim);
+    clip-path: var(--notch-path);
+    padding: 1px;
+    box-shadow: 0 30px 70px -24px rgba(0, 0, 0, 0.95);
+  }
+  .panel__inner {
+    --notch: var(--notch-in);
+    clip-path: var(--notch-path);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel) 34%, #16130f);
+    box-shadow: inset 0 1px 0 var(--line-lit), inset 0 -1px 0 rgba(0, 0, 0, 0.5);
+  }
+
+  /* --- Ornament 4: item-slot tile ------------------------------------ */
+  .slot {
+    padding: 20px 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: linear-gradient(180deg, var(--slot-hi), var(--slot));
+    box-shadow: inset 0 1px 0 rgba(255, 244, 180, 0.05), inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+    transition: border-color var(--t-fast);
+  }
+  .slot:hover { border-color: var(--line-strong); }
+  .slot h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    color: var(--fg-strong);
+  }
+  .slot p { margin: 0; font-size: 15px; line-height: 1.58; color: var(--muted); }
+
+  /* ---------------------------------------------------------------- header */
+  header.site {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(19, 16, 12, 0.88);
+    background: color-mix(in srgb, var(--canvas) 88%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  .site__inner {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    height: 64px;
     gap: 24px;
+    height: 64px;
   }
   .brand {
-    font-family: var(--font-mono);
-    font-size: 14px;
-    letter-spacing: 0.01em;
-    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
     text-decoration: none;
+    color: var(--gold);
+    transition: color var(--t-fast);
   }
-  .nav-links { display: flex; gap: 22px; font-size: 14px; }
-  .nav-links a {
+  .brand:hover { color: var(--gold-glow); }
+  .brand i {
+    width: 7px; height: 7px; flex: none;
+    transform: rotate(45deg);
+    background: linear-gradient(135deg, var(--gold-lit), var(--gold-pale));
+  }
+  .site nav { display: flex; gap: 24px; font-size: 14px; }
+  .site nav a {
+    position: relative;
     color: var(--muted);
     text-decoration: none;
     letter-spacing: 0.01em;
-    transition: color 0.15s ease;
+    transition: color var(--t-fast);
   }
-  .nav-links a:hover { color: var(--fg); }
+  .site nav a:hover { color: var(--fg-strong); }
+  .site nav a::after {
+    content: "";
+    position: absolute;
+    left: 0; right: 0; bottom: -6px;
+    height: 1px;
+    background: var(--gold-lit);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--t-fast);
+  }
+  .site nav a:hover::after { transform: scaleX(1); }
 
-  header.hero { padding: 88px 0 72px; }
-  .status {
+  .site__right { display: flex; align-items: center; gap: 22px; }
+
+  /* Repo link as a star counter. Sits outside <nav> so it survives the mobile
+     breakpoint that hides the section links. */
+  .gh {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: linear-gradient(180deg, var(--slot-hi), var(--slot));
+    box-shadow: inset 0 1px 0 rgba(255, 244, 180, 0.05);
+    color: var(--muted);
+    text-decoration: none;
+    transition: border-color var(--t-fast), color var(--t-fast);
+  }
+  .gh:hover { border-color: var(--line-strong); color: var(--fg-strong); }
+  .gh__mark { width: 16px; height: 16px; fill: currentColor; flex: none; }
+  .gh__count {
+    min-width: 2.2em;
+    text-align: right;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+    color: var(--fg-strong);
+  }
+  /* Reserve the count's width before it arrives so the nav does not jump,
+     then drop it entirely if the API never answers. */
+  .gh__count:empty {
+    height: 7px;
+    background: rgba(172, 149, 99, 0.2);
+    border-radius: 2px;
+  }
+  .gh__count.is-unknown { display: none; }
+
+  /* ------------------------------------------------------------------ hero */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 120px 0 104px;
+    isolation: isolate;
+  }
+  /* The Lumos aurora, recolored: a gold bloom over an ember of crimson.
+     The radial runs well past the hero's bottom edge, so a vertical mask
+     does the fading. Without it, overflow:hidden shears the glow off
+     mid-gradient and leaves a bright band along the section border. */
+  .hero__bloom,
+  .hero__grain {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .hero__bloom {
+    background:
+      radial-gradient(60% 40% at 50% 88%, rgba(158, 33, 25, 0.22), transparent 72%),
+      radial-gradient(78% 62% at 50% 72%, color-mix(in srgb, var(--gold-lit) 22%, transparent), transparent 72%),
+      radial-gradient(78% 62% at 50% 72%, rgba(188, 182, 65, 0.22), transparent 72%);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 64%, transparent 96%);
+    mask-image: linear-gradient(180deg, transparent 0%, #000 28%, #000 64%, transparent 96%);
+  }
+  .hero__grain {
+    opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 140px 140px;
+    -webkit-mask-image: radial-gradient(90% 75% at 50% 92%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 78%);
+    mask-image: radial-gradient(90% 75% at 50% 92%, #000 0%, rgba(0, 0, 0, 0.5) 45%, transparent 78%);
+  }
+  .hero .wrap { position: relative; z-index: 1; }
+
+  .eyebrow {
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    font-family: var(--font-mono);
-    font-size: 12.5px;
-    letter-spacing: 0.04em;
-    color: var(--muted);
     margin: 0 0 26px;
+    padding: 7px 13px 7px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: rgba(172, 149, 99, 0.06);
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: var(--gold);
   }
-  .status i {
-    width: 7px;
-    height: 7px;
+  .eyebrow i {
+    width: 6px; height: 6px; flex: none;
     border-radius: 50%;
     background: var(--live);
     box-shadow: 0 0 8px var(--live);
-    flex: none;
+    animation: pulse 2.6s ease-in-out infinite;
   }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+
   h1 {
-    font-size: clamp(34px, 5.4vw, 54px);
-    line-height: 1.08;
-    letter-spacing: -0.022em;
+    margin: 0 0 24px;
+    font-family: var(--font-display);
+    font-size: clamp(34px, 5.2vw, 68px);
     font-weight: 600;
-    margin: 0 0 22px;
-    max-width: 20ch;
+    line-height: 1.06;
+    /* Positive tracking, unlike the tight grotesque it would be for a
+       modern sans: an inscriptional caps face needs the air. */
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
   }
   .lede {
+    max-width: 54ch;
+    margin: 0 0 34px;
+    font-size: 19px;
+    line-height: 1.58;
     color: var(--muted);
-    font-size: 18px;
-    line-height: 1.55;
-    max-width: 46ch;
-    margin: 0 0 32px;
   }
-  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
-  .btn {
-    display: inline-block;
-    padding: 11px 20px;
-    border-radius: var(--radius);
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    text-decoration: none;
-    border: 1px solid var(--border-strong);
-    transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
-  }
-  .btn:hover { transform: translateY(-1px); }
-  .btn:active { transform: translateY(0); }
-  .btn-primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #1a1500;
-  }
-  .btn-primary:hover { background: #ffd63b; }
-  .btn-secondary { color: var(--fg); }
-  .btn-secondary:hover { border-color: rgba(255, 255, 255, 0.32); }
 
-  section { padding: 64px 0; border-top: 1px solid var(--border); }
-  h2 {
-    font-size: clamp(23px, 3vw, 30px);
-    line-height: 1.15;
-    letter-spacing: -0.015em;
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 46px;
+    padding: 0 24px;
+    border: 1px solid transparent;
+    border-radius: var(--r-sm);
+    font-family: var(--font-ui);
+    font-size: 13.5px;
     font-weight: 600;
-    margin: 0 0 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform var(--t-fast);
+  }
+  .btn:active { transform: translateY(1px); }
+  /* The PoE2 plate: a blood-red octagon with a lit top edge. Inset shadows
+     survive the clip; an outer glow would be trimmed off with the corners. */
+  .btn--blood {
+    --n: 7px;
+    clip-path: polygon(
+      var(--n) 0, calc(100% - var(--n)) 0, 100% var(--n), 100% calc(100% - var(--n)),
+      calc(100% - var(--n)) 100%, var(--n) 100%, 0 calc(100% - var(--n)), 0 var(--n)
+    );
+    color: var(--gold-pale);
+    background: linear-gradient(180deg, var(--blood-lit) 0%, var(--blood) 44%, var(--blood-deep) 100%);
+    border-color: rgba(255, 244, 180, 0.42);
+    box-shadow: inset 0 1px 0 rgba(255, 244, 180, 0.32), inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+  }
+  .btn--blood:hover {
+    background: linear-gradient(180deg, #d24a3a 0%, var(--blood-lit) 44%, #7d1712 100%);
+    border-color: rgba(255, 244, 180, 0.64);
+    color: #fff;
+  }
+  .btn--ghost {
+    color: var(--muted);
+    border-color: var(--line-strong);
+    background: rgba(172, 149, 99, 0.04);
+  }
+  .btn--ghost:hover {
+    color: var(--fg-strong);
+    border-color: rgba(255, 244, 180, 0.5);
+    background: rgba(172, 149, 99, 0.1);
+  }
+
+  /* -------------------------------------------------------------- sections */
+  section { padding: 132px 0 100px; border-top: 1px solid var(--line); }
+  h2 {
+    margin: 0 0 14px;
+    font-family: var(--font-display);
+    font-size: clamp(27px, 3.4vw, 42px);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
   }
   .section-lede {
+    max-width: 60ch;
+    margin: 0 0 40px;
+    font-size: 17px;
     color: var(--muted);
-    max-width: 52ch;
-    margin: 0 0 34px;
-    font-size: 16.5px;
   }
 
-  figure { margin: 0; }
-  figure img {
+  /* ---------------------------------------------------------- signal panel */
+  .panel__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 22px 15px;
+    background: linear-gradient(180deg, rgba(255, 244, 180, 0.045), transparent);
+    border-bottom: 1px solid var(--line);
+  }
+  /* Quiet chrome on purpose. The artifact carries its own title and league
+     line, so anything more here just says the same thing twice. */
+  .panel__label {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+  .badge {
+    flex: none;
+    padding: 5px 9px 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+    background: rgba(172, 149, 99, 0.06);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--gold);
+    white-space: nowrap;
+  }
+
+  /* The Discord attachment, framed. Deliberately not a rebuild: the image is
+     the artifact the service posts, so this page never restates its numbers
+     and cannot drift out of sync with what actually gets sent. */
+  /* The attachment is 1440px wide. On a phone that scales down past legibility,
+     so the image and the caption both link to the full-resolution original. */
+  .shot { margin: 0; }
+  .shot__link { display: block; -webkit-tap-highlight-color: transparent; }
+  .shot img {
     display: block;
     width: 100%;
     height: auto;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
+    transition: opacity var(--t-fast);
   }
-  figcaption {
-    color: var(--muted);
-    font-size: 14px;
-    line-height: 1.5;
-    margin-top: 14px;
-    max-width: 62ch;
+  .shot__link:hover img { opacity: 0.9; }
+  .shot__cap {
+    padding: 15px 22px 18px;
+    border-top: 1px solid var(--line);
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--faint);
   }
+  .shot__cap b { font-weight: 500; color: var(--gold); }
+  .shot__cap a { color: var(--gold); text-decoration: none; transition: color var(--t-fast); }
+  .shot__cap a:hover { color: var(--gold-glow); text-decoration: underline; }
 
-  .grid {
+  /* --------------------------------------------------------------- tiles */
+  .tiles {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 34px 48px;
-  }
-  .grid h3 {
-    font-size: 17px;
-    font-weight: 600;
-    letter-spacing: -0.005em;
-    margin: 0 0 7px;
-  }
-  .grid p {
-    color: var(--muted);
-    font-size: 15.5px;
-    line-height: 1.55;
-    margin: 0;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
   }
 
+  /* -------------------------------------------------------------- access */
   .access-email {
     display: block;
+    margin-top: 20px;
     font-family: var(--font-mono);
     font-size: 15px;
     color: var(--muted);
-    margin-top: 18px;
   }
+  .access .rule { max-width: 420px; margin: 0 0 32px; }
 
+  /* -------------------------------------------------------------- footer */
   footer {
-    border-top: 1px solid var(--border);
-    padding: 28px 0 44px;
-    color: var(--muted);
+    border-top: 1px solid var(--line);
+    padding: 30px 0 46px;
     font-size: 13.5px;
     line-height: 1.7;
+    color: var(--faint);
   }
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
-  footer a { text-decoration: none; color: var(--fg); }
-  footer a:hover { text-decoration: underline; }
+  footer .wrap {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 24px;
+  }
+  footer a { color: var(--gold); text-decoration: none; transition: color var(--t-fast); }
+  footer a:hover { color: var(--gold-glow); }
 
-  .reveal {
-    opacity: 1;
-  }
+  /* --------------------------------------------------------------- motion */
+  .reveal { opacity: 1; }
   html.js .reveal {
     opacity: 0;
     transform: translateY(12px);
@@ -200,93 +511,130 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     html.js .reveal { opacity: 1; transform: none; transition: none; }
-    .btn { transition: none; }
+    .btn, .slot, .eyebrow i { transition: none; animation: none; }
   }
 
-  @media (max-width: 720px) {
+  /* ----------------------------------------------------------- responsive */
+  @media (max-width: 1040px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 880px) {
+    :root { --gutter: 24px; }
     body { font-size: 16px; }
-    header.hero { padding: 56px 0 48px; }
-    section { padding: 48px 0; }
-    .nav-links { display: none; }
-    .grid { grid-template-columns: 1fr; gap: 26px; }
+    .hero { padding: 72px 0 64px; }
+    section { padding: 76px 0 60px; }
+    .site nav { display: none; }
+    .lede { font-size: 17.5px; }
+    .panel__bar { flex-direction: column; align-items: flex-start; gap: 10px; }
+  }
+
+  @media (max-width: 620px) {
+    .tiles { grid-template-columns: minmax(0, 1fr); }
+    .btn { width: 100%; }
   }
 </style>
 </head>
 <body>
 
-<nav>
-  <div class="wrap nav-inner">
-    <a class="brand" href="#top">kingsmarch-koinery</a>
-    <div class="nav-links">
-      <a href="#output">Output</a>
-      <a href="#how">How it works</a>
-      <a href="#access">Access</a>
-      <a href="https://github.com/F0RG-2142/kingsmarch-koinery" target="_blank" rel="noopener">GitHub</a>
+<header class="site">
+  <div class="wrap site__inner">
+    <a class="brand" href="#top"><i aria-hidden="true"></i>kingsmarch-koinery</a>
+    <div class="site__right">
+      <nav>
+        <a href="#output">Output</a>
+        <a href="#how">How it works</a>
+        <a href="#access">Access</a>
+      </nav>
+      <a class="gh" href="https://github.com/F0RG-2142/kingsmarch-koinery" target="_blank" rel="noopener"
+         data-gh-repo="F0RG-2142/kingsmarch-koinery" aria-label="kingsmarch-koinery on GitHub">
+        <svg class="gh__mark" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" /></svg>
+        <span class="gh__count" data-gh-stars></span>
+      </a>
     </div>
   </div>
-</nav>
+</header>
 
 <main id="top">
 
   <header class="hero">
+    <div class="hero__bloom" aria-hidden="true"></div>
+    <div class="hero__grain" aria-hidden="true"></div>
     <div class="wrap">
-      <p class="status"><i></i> Live on the Forbidden Rites league</p>
-      <h1>Trading signals for Path of Exile 2.</h1>
-      <p class="lede">It watches every currency and posts buy and sell targets, fitted from price history, four times a day.</p>
+      <p class="eyebrow"><i aria-hidden="true"></i>Live on the Forbidden Rites league</p>
+      <h1 class="gilt">Trading signals<br />for Path of Exile 2</h1>
+      <p class="lede">It watches every currency and posts buy and sell targets, fitted from price history, every 4 hours.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="mailto:vanaardtlj03@gmail.com?subject=kingsmarch-koinery%20access">Request access</a>
-        <a class="btn btn-secondary" href="https://github.com/F0RG-2142/kingsmarch-koinery" target="_blank" rel="noopener">View source</a>
+        <a class="btn btn--blood" href="mailto:vanaardtlj03@gmail.com?subject=kingsmarch-koinery%20access">Request access</a>
+        <a class="btn btn--ghost" href="https://github.com/F0RG-2142/kingsmarch-koinery" target="_blank" rel="noopener">View source</a>
       </div>
     </div>
   </header>
 
   <section id="output" class="reveal">
     <div class="wrap">
-      <h2>What lands in Discord.</h2>
+      <h2 class="gilt">What lands in Discord</h2>
       <p class="section-lede">One row per currency, sorted by spread. Every number is fitted from the league's price data, not set by hand.</p>
-      <figure>
-        <img src="/analysis-preview.webp" width="1440" height="855"
-             alt="A currency analysis table with columns for current price, buy target, sell target, bulk premium, expected hold time, spread and profit per thousand gold" />
-        <figcaption>Current price, buy and sell targets, bulk premium, expected hold time, spread, and profit per 1000 exchange gold. Prices are in Exalted Orbs.</figcaption>
-      </figure>
-    </div>
-  </section>
 
-  <section id="how" class="reveal">
-    <div class="wrap">
-      <h2>How the numbers are built.</h2>
-      <p class="section-lede">Four checks stand between the raw market and the alert.</p>
-      <div class="grid">
-        <div>
-          <h3>Volume-weighted bands</h3>
-          <p>Targets come from prices weighted by how much actually trades, so a thin, low-volume order cannot pull the levels around.</p>
-        </div>
-        <div>
-          <h3>Momentum skew</h3>
-          <p>When the short-term price runs away from the trend, the whole bracket moves with it, so you do not buy straight into a drop.</p>
-        </div>
-        <div>
-          <h3>Reversion filter</h3>
-          <p>A currency only gets a signal if its price reliably snaps back to its average. Currencies that just trend are dropped.</p>
-        </div>
-        <div>
-          <h3>Its own history</h3>
-          <p>The public API only reports daily prices, so the service records hourly snapshots of its own. The longer it runs, the tighter the targets.</p>
-        </div>
-        <div>
-          <h3>Gold efficiency</h3>
-          <p>The exchange charges gold per unit you receive. Each signal includes profit per 1000 gold, so you can rank the best return on the gold you actually spend.</p>
+      <div class="panel">
+        <div class="panel__inner">
+          <div class="panel__bar">
+            <span class="panel__label">Discord attachment</span>
+            <span class="badge">Every 4 hours</span>
+          </div>
+
+          <figure class="shot">
+            <a class="shot__link" href="/analysis-preview.webp" target="_blank" rel="noopener">
+              <img src="/analysis-preview.webp" width="1440" height="855"
+                   alt="The analysis image the webhook receives: one row per currency, with columns for current price, buy target, sell target, bulk premium, expected hold time, spread, and profit per thousand gold" />
+            </a>
+            <figcaption class="shot__cap"><b>Posted to your webhook as a rendered image.</b> One row per currency, sorted by spread. Currencies that fail the reversion filter never reach the table. <a href="/analysis-preview.webp" target="_blank" rel="noopener">Open full size</a></figcaption>
+          </figure>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="access" class="reveal">
+  <section id="how" class="reveal">
     <div class="wrap">
-      <h2>Want the alerts?</h2>
+      <h2 class="gilt">How the numbers are built</h2>
+      <p class="section-lede">The fittings and filters that stand between the raw market and the alert.</p>
+      <div class="tiles">
+        <article class="slot">
+          <h3>Volume-weighted bands</h3>
+          <p>Targets come from prices weighted by how much actually trades, so a thin, low-volume order cannot pull the levels around.</p>
+        </article>
+        <article class="slot">
+          <h3>Momentum skew</h3>
+          <p>When the short-term price runs away from the trend, the whole bracket moves with it, so you do not buy straight into a drop.</p>
+        </article>
+        <article class="slot">
+          <h3>Reversion filter</h3>
+          <p>A currency only gets a signal if its price reliably snaps back to its average. Currencies that just trend are dropped.</p>
+        </article>
+        <article class="slot">
+          <h3>Its own history</h3>
+          <p>The public API only reports daily prices, so the service records hourly snapshots of its own. The longer it runs, the tighter the targets.</p>
+        </article>
+        <article class="slot">
+          <h3>Gold efficiency</h3>
+          <p>The exchange charges gold per unit you receive. Each signal includes profit per 1000 gold, so you can rank the best return on the gold you actually spend.</p>
+        </article>
+        <article class="slot">
+          <h3>Hourly in, every 4 hours out</h3>
+          <p>A snapshot of every currency lands every hour, and a fresh set of targets goes to the webhook every 4 hours.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="access" class="access reveal">
+    <div class="wrap">
+      <h2 class="gilt">Want the alerts?</h2>
+      <div class="rule" aria-hidden="true"><i></i></div>
       <p class="section-lede">Email me and I will add you to a webhook. Tell me what you trade and I will point you at the right channel.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="mailto:vanaardtlj03@gmail.com?subject=kingsmarch-koinery%20access">Request access</a>
+        <a class="btn btn--blood" href="mailto:vanaardtlj03@gmail.com?subject=kingsmarch-koinery%20access">Request access</a>
       </div>
       <span class="access-email">vanaardtlj03@gmail.com</span>
     </div>
@@ -319,6 +667,60 @@
       });
     }, { rootMargin: "0px 0px -10% 0px", threshold: 0.1 });
     items.forEach(function (item) { observer.observe(item); });
+  })();
+
+  // Live star count. The page is a static file embedded in the Go binary, so a
+  // visitor-side API call is the only way to get this without a server change.
+  // Cached for an hour because GitHub allows 60 unauthenticated calls per IP
+  // per hour, which a reload loop would otherwise burn through.
+  (function () {
+    var link = document.querySelector("[data-gh-repo]");
+    if (!link || !("fetch" in window)) return;
+    var slot = link.querySelector("[data-gh-stars]");
+    var repo = link.getAttribute("data-gh-repo");
+    var CACHE_KEY = "gh-stars:" + repo;
+    var TTL = 60 * 60 * 1000;
+
+    function fmt(n) {
+      if (n < 1000) return String(n);
+      if (n < 10000) return (n / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+      if (n < 1000000) return (n / 1000).toFixed(1) + "K";
+      return (n / 1000000).toFixed(1) + "M";
+    }
+
+    function render(n) {
+      slot.textContent = fmt(n);
+      link.setAttribute("aria-label", "kingsmarch-koinery on GitHub, " + n + " stars");
+    }
+
+    try {
+      var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      if (cached && Date.now() - cached.at < TTL) {
+        render(cached.n);
+        return;
+      }
+    } catch (e) { /* private mode, or a corrupt entry: just fetch */ }
+
+    fetch("https://api.github.com/repos/" + repo, {
+      headers: { Accept: "application/vnd.github+json" }
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (typeof data.stargazers_count !== "number") throw new Error("no count");
+        render(data.stargazers_count);
+        try {
+          localStorage.setItem(CACHE_KEY, JSON.stringify({ n: data.stargazers_count, at: Date.now() }));
+        } catch (e) { /* quota or private mode: fine, we already rendered */ }
+      })
+      .catch(function () {
+        // Rate limited or offline. Collapse to the icon alone rather than
+        // leaving a loading bar that never resolves.
+        slot.textContent = "";
+        slot.classList.add("is-unknown");
+      });
   })();
 </script>
 
