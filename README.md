@@ -251,7 +251,7 @@ go run .
 | `-send-test` | Post a sample PNG to verify your webhook works |
 
 **Config (`.env`):**
-- `LEAGUE` — league slug (default `forbiddenrites`, the current PoE2 league)
+- `LEAGUE` — league slug (default `conquerors`, the current PoE2 league)
 - `DUCKDB_PATH` — persistent DB file (default `./data/prices.duckdb`)
 - `PORT` — port for the embedded landing page (default `8080`; Fly routes to it)
 - `DISCORD_WEBHOOK_URL` — webhook for alerts (required for `-send`/`-send-test`/scheduled alerts). Accepts **comma-separated** URLs to fan the same PNG out to multiple channels (e.g. `https://discord.com/.../A,https://discord.com/.../B`); each is posted independently.

@@ -15,7 +15,7 @@ app = "kingsmarch-koinery"
   # Keep the DB on the mounted volume so history survives restarts/redeploys.
   DUCKDB_PATH = "/data/prices.duckdb"
   # Current PoE2 league slug on poe2scout (overrides the in-app default).
-  LEAGUE = "forbiddenrites"
+  LEAGUE = "conquerors"
   # Port the embedded landing page listens on.
   PORT = "8080"
 

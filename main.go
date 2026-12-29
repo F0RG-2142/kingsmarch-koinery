@@ -16,7 +16,7 @@ import (
 	"github.com/joho/godotenv"
 )
 
-const defaultLeague = "forbiddenrites"
+const defaultLeague = "conquerors"
 
 func main() {
 	_ = godotenv.Load()
